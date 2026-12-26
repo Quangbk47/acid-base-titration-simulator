@@ -8,7 +8,7 @@ import { escapeHtml } from './htmlSafety.js';
 
 export function renderProject(root = document) {
   for (const target of root.querySelectorAll('[data-project-title]')) target.textContent = project.title;
-  for (const target of root.querySelectorAll('[data-project-adviser]')) target.textContent = project.adviser + ' · Bộ môn ' + project.department;
+  for (const target of root.querySelectorAll('[data-project-adviser]')) target.textContent = project.adviser + ' · Bộ môn ' + project.department + ' · ' + project.faculty;
   const team = root.querySelector('[data-project-team]');
   if (team) team.innerHTML = project.members.map((member) => `<article class="team-card"><h3>${escapeHtml(member.name)}</h3><p>${escapeHtml(member.className)} · ${escapeHtml(member.major)}</p>${member.role ? `<small>${escapeHtml(member.role)}</small>` : ''}</article>`).join('');
   for (const target of root.querySelectorAll('[data-project-copyright]')) target.textContent = project.copyright;

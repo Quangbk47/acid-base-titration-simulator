@@ -59,9 +59,22 @@ export const buildWebsite = async ({ rootDir = root, destination = join(rootDir,
   return { destination, previousBuild, release };
 };
 
+// Git-provider builds may omit .git; Vercel supplies the deployed commit SHA.
+export function resolveBuildIdentity(rootDir = root, env = process.env) {
+  try {
+    const options = { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] };
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
+    const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], options).trim());
+    return { commit, dirty };
+  } catch {
+    const commit = env.VERCEL_GIT_COMMIT_SHA;
+    if (!/^[a-f0-9]{40}$/.test(commit ?? '')) throw new Error('BUILD_GIT_IDENTITY_UNAVAILABLE: Git checkout or VERCEL_GIT_COMMIT_SHA required.');
+    return { commit, dirty: false };
+  }
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-  const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim());
+  const { commit, dirty } = resolveBuildIdentity();
   const result = await buildWebsite({ commit, dirty });
   console.log(`Build complete: ${result.destination}; commit=${commit}; dirty=${dirty}; files=${result.release.files.length + 1}`);
   if (result.previousBuild) console.log(`Previous build preserved: ${result.previousBuild}`);

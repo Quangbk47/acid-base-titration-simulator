@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, mkdir, readFile, readdir, writeFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { buildWebsite } from '../scripts/build.mjs';
+import { buildWebsite, resolveBuildIdentity } from '../scripts/build.mjs';
 
 const fixture = async () => {
   const rootDir = await mkdtemp(join(tmpdir(), 'acid-base-build-'));
@@ -38,4 +38,17 @@ test('build refuses outside destinations and source junctions without replacing 
   await symlink(outside, join(rootDir, 'src/external'), process.platform === 'win32' ? 'junction' : 'dir');
   await assert.rejects(buildWebsite({ rootDir, commit }), /BUILD_SYMLINK_REJECTED/);
   assert.equal(await readFile(join(rootDir, 'dist/keep-original.txt'), 'utf8'), 'previous build must survive');
+});
+
+test('Vercel: gitless build uses a validated provider SHA and never invents release identity', async () => {
+  const rootDir = await fixture();
+  const identity = resolveBuildIdentity(rootDir, { VERCEL_GIT_COMMIT_SHA: commit });
+  const built = await buildWebsite({ rootDir, ...identity });
+  assert.equal(built.release.commit, commit);
+  assert.throws(() => resolveBuildIdentity(rootDir, {}), /BUILD_GIT_IDENTITY_UNAVAILABLE/);
+  assert.throws(() => resolveBuildIdentity(rootDir, { VERCEL_GIT_COMMIT_SHA: 'main' }), /BUILD_GIT_IDENTITY_UNAVAILABLE/);
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.equal(config.outputDirectory, 'dist');
+  assert.ok(config.rewrites.some(route => route.source === '/simulate' && route.destination === '/index.html'));
+  assert.equal(config.installCommand, '');
 });
